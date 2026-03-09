@@ -1,0 +1,31 @@
+// Title:      Azure AD / Entra ID Sign-in Brute Force
+// MITRE:      T1110 (Brute Force), T1110.001 (Password Guessing)
+// Data:       SigninLogs
+// Description: Flags source IPs with a high volume of failed sign-ins inside a
+//             short window, and marks whether a success later came from the
+//             same IP (possible account compromise).
+// Tuning:     Adjust FailureThreshold / LookbackWindow to your baseline.
+let FailureThreshold = 10;
+let LookbackWindow = 10m;
+let Failures =
+    SigninLogs
+    | where TimeGenerated > ago(1d)
+    | where ResultType != 0                       // failed sign-ins
+    | summarize
+          FailedAttempts = count(),
+          Users = make_set(UserPrincipalName, 25),
+          FirstSeen = min(TimeGenerated),
+          LastSeen  = max(TimeGenerated)
+        by IPAddress, bin(TimeGenerated, LookbackWindow)
+    | where FailedAttempts >= FailureThreshold;
+let Successes =
+    SigninLogs
+    | where TimeGenerated > ago(1d)
+    | where ResultType == 0                        // successful sign-ins
+    | summarize SuccessCount = count() by IPAddress;
+Failures
+| join kind=leftouter (Successes) on IPAddress
+| extend Compromise = iff(isnotempty(SuccessCount) and SuccessCount > 0,
+                          "Possible - success from same IP", "No success observed")
+| project LastSeen, IPAddress, FailedAttempts, Users, Compromise, FirstSeen
+| sort by FailedAttempts desc
