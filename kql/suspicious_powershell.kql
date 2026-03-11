@@ -1,0 +1,22 @@
+// Title:      Suspicious Encoded / Obfuscated PowerShell
+// MITRE:      T1059.001 (PowerShell), T1027 (Obfuscated Files or Information)
+// Data:       DeviceProcessEvents (Microsoft Defender for Endpoint)
+// Description: Surfaces PowerShell launched with encoded commands, hidden
+//             windows, or download-cradle patterns commonly used by malware.
+DeviceProcessEvents
+| where TimeGenerated > ago(1d)
+| where FileName in~ ("powershell.exe", "pwsh.exe")
+| extend Cmd = tolower(ProcessCommandLine)
+| where Cmd has_any (
+        "-enc", "-encodedcommand", "frombase64string",
+        "-w hidden", "-windowstyle hidden", "-nop", "-noprofile",
+        "downloadstring", "downloadfile", "iex", "invoke-expression",
+        "bypass", "-ep bypass")
+| extend Technique = case(
+        Cmd has_any ("-enc", "-encodedcommand", "frombase64string"), "Encoded command",
+        Cmd has_any ("downloadstring", "downloadfile", "iex"), "Download cradle",
+        Cmd has_any ("-w hidden", "-windowstyle hidden"), "Hidden window",
+        "Suspicious flags")
+| project TimeGenerated, DeviceName, AccountName,
+          InitiatingProcessFileName, Technique, ProcessCommandLine
+| sort by TimeGenerated desc
