@@ -1,0 +1,25 @@
+// Title:      Impossible Travel Sign-in
+// MITRE:      T1078 (Valid Accounts), T1078.004 (Cloud Accounts)
+// Data:       SigninLogs
+// Description: Detects two successful sign-ins for the same user from different
+//             countries within a window too short to physically travel.
+// Tuning:     MaxMinutesBetween approximates the "impossible" travel gap.
+let MaxMinutesBetween = 240;   // 4h between distant-country logins
+SigninLogs
+| where TimeGenerated > ago(1d)
+| where ResultType == 0
+| where isnotempty(LocationDetails.countryOrRegion)
+| project TimeGenerated, UserPrincipalName, IPAddress,
+          Country = tostring(LocationDetails.countryOrRegion),
+          City = tostring(LocationDetails.city)
+| order by UserPrincipalName asc, TimeGenerated asc
+| serialize
+| extend PrevCountry = prev(Country), PrevUser = prev(UserPrincipalName),
+         PrevTime = prev(TimeGenerated), PrevCity = prev(City)
+| where UserPrincipalName == PrevUser and Country != PrevCountry
+| extend MinutesApart = datetime_diff('minute', TimeGenerated, PrevTime)
+| where MinutesApart <= MaxMinutesBetween
+| project TimeGenerated, UserPrincipalName,
+          FromCountry = PrevCountry, ToCountry = Country,
+          FromCity = PrevCity, ToCity = City, MinutesApart, IPAddress
+| sort by TimeGenerated desc
