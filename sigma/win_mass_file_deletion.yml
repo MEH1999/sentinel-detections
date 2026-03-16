@@ -1,0 +1,29 @@
+title: Potential Ransomware - Mass File Deletion via vssadmin
+id: 3f9c2a71-6d4b-4a02-b8e7-1c9d0e2f4a55
+status: experimental
+description: Detects deletion of Volume Shadow Copies, a precursor to ransomware encryption that prevents victims from restoring files.
+author: Mohammed Emran Hossain
+date: 2026/03/12
+references:
+  - https://attack.mitre.org/techniques/T1490/
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_vss:
+    Image|endswith: '\vssadmin.exe'
+    CommandLine|contains|all:
+      - 'delete'
+      - 'shadows'
+  selection_wmic:
+    Image|endswith: '\wmic.exe'
+    CommandLine|contains|all:
+      - 'shadowcopy'
+      - 'delete'
+  condition: selection_vss or selection_wmic
+falsepositives:
+  - Backup software performing shadow-copy maintenance
+level: critical
+tags:
+  - attack.impact
+  - attack.t1490
