@@ -1,0 +1,20 @@
+// Title:      New Member Added to Privileged Directory Role
+// MITRE:      T1098 (Account Manipulation), T1078.004 (Cloud Accounts)
+// Data:       AuditLogs (Entra ID)
+// Description: Alerts when a user is added to a high-value directory role
+//             (Global Admin, Privileged Role Admin, etc.). Ties the actor to
+//             the target for quick attribution.
+let PrivilegedRoles = dynamic([
+    "Global Administrator", "Privileged Role Administrator",
+    "Security Administrator", "Exchange Administrator",
+    "User Administrator", "Application Administrator"]);
+AuditLogs
+| where TimeGenerated > ago(7d)
+| where OperationName == "Add member to role"
+| extend RoleName = tostring(TargetResources[0].modifiedProperties[1].newValue)
+| extend RoleClean = trim('"', RoleName)
+| where RoleClean in (PrivilegedRoles)
+| extend Actor  = tostring(InitiatedBy.user.userPrincipalName)
+| extend Target = tostring(TargetResources[0].userPrincipalName)
+| project TimeGenerated, RoleClean, Target, Actor, Result
+| sort by TimeGenerated desc
